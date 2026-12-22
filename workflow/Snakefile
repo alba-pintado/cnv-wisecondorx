@@ -1,0 +1,79 @@
+"""
+cnv-wisecondorx · copy-number variation from low-pass WGS
+FASTQ → BWA-MEM → BAM → WisecondorX convert (bins) → newref (controls) → predict (cases)
+      → genome-wide log2-ratio plots + benchmark against the truth set
+"""
+import json
+configfile: "config/config.yaml"
+
+SIM = config["simulate"]
+CONTROLS = [f"control{i+1}" for i in range(SIM["n_controls"])]
+CASES = list(SIM["cases"])
+SAMPLES = CONTROLS + CASES
+REF = "results/data/ref.fa"
+
+rule all:
+    input:
+        "results/report/summary.md",
+        expand("results/report/{case}.genome.png", case=CASES),
+
+rule simulate:
+    output: REF, "results/data/truth.bed", expand("results/data/{s}.fastq.gz", s=SAMPLES)
+    params: cfg=json.dumps(SIM)
+    log: "logs/simulate.log"
+    conda: "envs/cnv.yaml"
+    shell: "echo '{params.cfg}' > results/sim.json && python workflow/scripts/simulate_genomes.py --outdir results/data --config results/sim.json > {log} 2>&1"
+
+rule bwa_index:
+    input: REF
+    output: REF + ".bwt"
+    log: "logs/bwa_index.log"
+    conda: "envs/cnv.yaml"
+    shell: "bwa index {input} > {log} 2>&1"
+
+rule align:
+    input: fq="results/data/{sample}.fastq.gz", idx=REF + ".bwt"
+    output: bam="results/bam/{sample}.bam", bai="results/bam/{sample}.bam.bai"
+    threads: 2
+    log: "logs/align/{sample}.log"
+    conda: "envs/cnv.yaml"
+    shell:
+        """
+        (bwa mem -t {threads} -R '@RG\\tID:{wildcards.sample}\\tSM:{wildcards.sample}' {REF} {input.fq} \
+          | samtools sort -@ {threads} -o {output.bam} - && samtools index {output.bam}) 2> {log}
+        """
+
+rule convert:
+    """Count reads per bin (duplicates and low-quality reads are removed by WisecondorX)."""
+    input: "results/bam/{sample}.bam"
+    output: "results/npz/{sample}.npz"
+    log: "logs/convert/{sample}.log"
+    conda: "envs/cnv.yaml"
+    shell: "WisecondorX convert {input} {output} --binsize {config[binsize]} > {log} 2>&1"
+
+rule newref:
+    """Within-sample reference built from the normal controls."""
+    input: expand("results/npz/{s}.npz", s=CONTROLS)
+    output: "results/ref/reference.npz"
+    threads: 2
+    log: "logs/newref.log"
+    conda: "envs/cnv.yaml"
+    shell: "WisecondorX newref {input} {output} --binsize {config[binsize]} --yfrac {config[yfrac]} --refsize {config[refsize]} --cpus {threads} > {log} 2>&1"
+
+rule predict:
+    input: npz="results/npz/{case}.npz", ref="results/ref/reference.npz"
+    output: "results/predict/{case}_bins.bed", "results/predict/{case}_segments.bed", "results/predict/{case}_aberrations.bed", "results/predict/{case}_statistics.txt"
+    log: "logs/predict/{case}.log"
+    conda: "envs/cnv.yaml"
+    shell: "WisecondorX predict {input.npz} {input.ref} results/predict/{wildcards.case} --bed --beta {config[beta]} --alpha {config[alpha]} --seed {config[seed]} --minrefbins {config[minrefbins]} > {log} 2>&1"
+
+rule report:
+    input:
+        bins=expand("results/predict/{case}_bins.bed", case=CASES),
+        segs=expand("results/predict/{case}_segments.bed", case=CASES),
+        abs=expand("results/predict/{case}_aberrations.bed", case=CASES),
+        truth="results/data/truth.bed",
+    output: md="results/report/summary.md", png=expand("results/report/{case}.genome.png", case=CASES)
+    params: cases=CASES
+    conda: "envs/cnv.yaml"
+    script: "scripts/report.py"

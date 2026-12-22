@@ -1,0 +1,2 @@
+channels: [conda-forge, bioconda]
+dependencies: [python=3.11, wisecondorx=1.2.8, scikit-learn=1.2.2, bwa=0.7.19, samtools=1.21, wgsim=1.0, pandas, matplotlib]

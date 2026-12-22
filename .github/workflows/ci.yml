@@ -1,0 +1,32 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash -el {0}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: conda-incubator/setup-miniconda@v3
+        with:
+          miniforge-version: latest
+          channels: conda-forge,bioconda
+          channel-priority: strict
+          conda-remove-defaults: "true"
+          activate-environment: snakemake
+      - name: Install Snakemake
+        run: conda install -y -c conda-forge -c bioconda snakemake-minimal pandas
+      - name: Run workflow on synthetic low-pass WGS
+        run: snakemake --use-conda --cores 2 --conda-frontend conda
+      - name: Check results
+        run: |
+          cat results/report/summary.md
+          grep -q "| sample1 | 0 | 0 | 0 | 0 |" results/report/summary.md
+          grep -q "| sample2 | 3 | 3 | 3 | 0 |" results/report/summary.md
+          grep -q "| sample3 | 2 | 2 | 2 | 0 |" results/report/summary.md
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: report
+          path: results/report/

@@ -1,0 +1,30 @@
+# ── cnv-wisecondorx configuration ─────────────────────────────────────────────
+samples: ""                 # TSV with sample, fastq (or bam) and role (control|case). Empty = simulate
+binsize: 100000             # WisecondorX bin size (bp)
+beta: 0.8                  # ratio-based calling (≈ tumour purity; 0 liberal - 1 conservative). Replaces --zscore
+alpha: 0.01                # CBS breakpoint p-value (liberal: the scaled-down chromosomes have only 20 bins)
+yfrac: 0.005               # Y-read fraction separating XX from XY (skips the gender GMM, needed with few controls)
+refsize: 50                # reference bins per target bin (default 300 is too many for the scaled-down test genome)
+seed: 1                    # CBS segmentation seed (reproducible output)
+minrefbins: 25             # bins with fewer reference bins are ignored (default 150 > refsize)
+
+simulate:                   # synthetic low-pass WGS (no real human sequence)
+  seed: 7
+  chrom_length: 2000000     # every autosome scaled to 2 Mb (Y = 1 Mb)
+  coverage: 0.25            # single-end 75 bp
+  n_controls: 10
+  cases:
+    sample1:                # negative control: no CNV
+      sex: F
+      events: []
+    sample2:                # tumour-like profile inspired by the course practical
+      sex: F
+      events:
+        - {chrom: "8",  start: 1000000, end: 1800000, cn: 4, label: "MYC-like amplification"}
+        - {chrom: "13", start: 200000,  end: 1600000, cn: 1, label: "BRCA2/RB1-like loss"}
+        - {chrom: "7",  start: 0,       end: 2000000, cn: 3, label: "chr7 gain"}
+    sample3:
+      sex: M
+      events:
+        - {chrom: "17", start: 0,       end: 900000,  cn: 1, label: "17p-like loss (TP53)"}
+        - {chrom: "1",  start: 1000000, end: 2000000, cn: 3, label: "1q-like gain"}
