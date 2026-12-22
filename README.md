@@ -1,5 +1,7 @@
 # cnv-wisecondorx
 
+<p align="center"><img src="docs/banner.png" alt="Project banner" width="100%"></p>
+
 [![CI](https://github.com/alba-pintado/cnv-wisecondorx/actions/workflows/ci.yml/badge.svg)](https://github.com/alba-pintado/cnv-wisecondorx/actions/workflows/ci.yml)
 ![Snakemake](https://img.shields.io/badge/snakemake-≥8-EC6C97)
 ![WisecondorX](https://img.shields.io/badge/WisecondorX-1.2.8-7A2048)
